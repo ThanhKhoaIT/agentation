@@ -98,7 +98,7 @@ export const Tooltip = ({
           >
             {content}
           </div>,
-          document.body
+          triggerRef.current?.closest<HTMLElement>("[data-agentation-layer]") ?? document.body
         )}
     </>
   );
