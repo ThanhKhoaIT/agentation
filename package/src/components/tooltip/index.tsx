@@ -89,7 +89,7 @@ export const Tooltip = ({
               borderRadius: "10px",
               width: "180px",
               textAlign: "left" as const,
-              zIndex: 100020,
+              zIndex: 2147483020,
               pointerEvents: "none" as const,
               boxShadow: "0px 1px 8px rgba(0, 0, 0, 0.28)",
               opacity: visible ? 1 : 0,

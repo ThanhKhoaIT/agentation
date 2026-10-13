@@ -27,7 +27,7 @@ $red: #ef4444;
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 99995;
+  z-index: 2147482995;
   pointer-events: auto;
   cursor: default;
   animation: overlayFadeIn 0.15s ease;
@@ -70,7 +70,7 @@ $red: #ef4444;
 .blankCanvas {
   position: fixed;
   inset: 0;
-  z-index: 99994; // below overlay but above page
+  z-index: 2147482994; // below overlay but above page
   background: #fff;
   opacity: 0;
   pointer-events: none;
@@ -763,7 +763,7 @@ $red: #ef4444;
 .drawBox {
   position: fixed;
   pointer-events: none;
-  z-index: 99996;
+  z-index: 2147482996;
   border: 2px solid $blue;
   border-radius: 6px;
   background: $blue-dim;
@@ -776,7 +776,7 @@ $red: #ef4444;
 .selectBox {
   position: fixed;
   pointer-events: none;
-  z-index: 99996;
+  z-index: 2147482996;
   border: 1px dashed $blue;
   background: rgba(59, 130, 246, 0.08);
   border-radius: 2px;
@@ -789,7 +789,7 @@ $red: #ef4444;
 .sizeIndicator {
   position: fixed;
   pointer-events: none;
-  z-index: 100001;
+  z-index: 2147483001;
   font-size: 10px;
   color: #fff;
   background: $blue;
@@ -807,7 +807,7 @@ $red: #ef4444;
 
 .guideLine {
   pointer-events: none;
-  z-index: 100001;
+  z-index: 2147483001;
   background: #f0f;
   opacity: 0.5;
 }
@@ -818,7 +818,7 @@ $red: #ef4444;
 
 .dragPreview {
   position: fixed;
-  z-index: 100002;
+  z-index: 2147483002;
   pointer-events: none;
   border: 1.5px dashed $blue;
   border-radius: 6px;
@@ -861,7 +861,7 @@ $red: #ef4444;
   box-shadow:
     0 1px 8px rgba(0, 0, 0, 0.25),
     0 0 0 1px rgba(0, 0, 0, 0.04);
-  z-index: 100001;
+  z-index: 2147483001;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   cursor: default;
 
@@ -1213,7 +1213,7 @@ $red: #ef4444;
 .rearrangeOverlay {
   position: fixed;
   inset: 0;
-  z-index: 99995;
+  z-index: 2147482995;
   pointer-events: none;
   cursor: default;
   user-select: none;
@@ -1227,7 +1227,7 @@ $red: #ef4444;
 .hoverHighlight {
   position: fixed;
   pointer-events: none;
-  z-index: 99994;
+  z-index: 2147482994;
   border: 2px dashed rgba(59, 130, 246, 0.5);
   border-radius: 4px;
   background: rgba(59, 130, 246, 0.06);
@@ -1383,7 +1383,7 @@ $red: #ef4444;
   position: fixed;
   bottom: 16px;
   left: 24px;
-  z-index: 99995;
+  z-index: 2147482995;
   font-size: 9.5px;
   font-weight: 400;
   color: rgba(0, 0, 0, 0.4);
@@ -1612,7 +1612,7 @@ $red: #ef4444;
   width: 100vw;
   height: 100vh;
   pointer-events: none;
-  z-index: 99996;
+  z-index: 2147482996;
 }
 
 .connectorLine {

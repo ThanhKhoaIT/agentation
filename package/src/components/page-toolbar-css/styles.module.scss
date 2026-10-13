@@ -199,7 +199,7 @@
   bottom: 1.25rem;
   right: 1.25rem;
   width: 337px;
-  z-index: 100000;
+  z-index: 2147483000;
   font-family:
     system-ui,
     -apple-system,
@@ -657,7 +657,7 @@
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  z-index: 100001;
+  z-index: 2147483001;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   transition:
     opacity 0.135s ease,
@@ -777,7 +777,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 99997;
+  z-index: 2147482997;
   pointer-events: none;
 
   > * {
@@ -897,7 +897,7 @@
   left: 0;
   right: 0;
   height: 0;
-  z-index: 99998;
+  z-index: 2147482998;
   pointer-events: none;
 
   > * {
@@ -911,7 +911,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 99998;
+  z-index: 2147482998;
   pointer-events: none;
 
   > * {
@@ -1025,7 +1025,7 @@
   left: 50%;
   // Counter-scale to offset the parent marker's 1.1x hover scale
   transform: translateX(-50%) scale(0.909);
-  z-index: 100002;
+  z-index: 2147483002;
   background: #1a1a1a;
   padding: 8px 0.75rem;
   border-radius: 0.75rem;
@@ -2081,7 +2081,7 @@
 .drawCanvas {
   position: fixed;
   inset: 0;
-  z-index: 99996; // Below markers (99998) and overlay (99997)
+  z-index: 2147482996; // Below markers (2147482998) and overlay (2147482997)
   // !important needed to override .overlay > * { pointer-events: auto }
   pointer-events: none !important;
 
@@ -2112,7 +2112,7 @@
     transparent
   );
   pointer-events: none;
-  z-index: 99997;
+  z-index: 2147482997;
   will-change: transform, width, height;
   contain: layout style;
 }
@@ -2137,7 +2137,7 @@
   top: 0;
   left: 0;
   pointer-events: none;
-  z-index: 99996;
+  z-index: 2147482996;
 }
 
 .selectedElementHighlight {

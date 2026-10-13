@@ -4496,7 +4496,7 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
           data-feedback-toolbar
           style={
             pendingAnnotation || editingAnnotation
-              ? { zIndex: 99999 }
+              ? { zIndex: 2147482999 }
               : undefined
           }
         >
