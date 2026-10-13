@@ -2211,6 +2211,36 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
     pendingMultiSelectElements,
   ]);
 
+  // Interaction shield: while annotating, page handlers (onClick on any element,
+  // pointerdown-driven menus, outside-click handlers) must not run. Stops at
+  // document capture, so our own document capture listeners still fire.
+  // mousedown keeps its default so text can still be selected for annotations.
+  useEffect(() => {
+    if (!isActive || isDrawMode || isDesignMode || !settings.blockInteractions) return;
+
+    const shield = (e: Event) => {
+      const target = (e.composedPath()[0] || e.target) as HTMLElement;
+      if (
+        closestCrossingShadow(target, "[data-agentation-layer]") ||
+        closestCrossingShadow(target, "[data-feedback-toolbar]") ||
+        closestCrossingShadow(target, "[data-annotation-popup]") ||
+        closestCrossingShadow(target, "[data-annotation-marker]")
+      ) {
+        return;
+      }
+      e.stopPropagation();
+      if (e.type === "click" || e.type === "dblclick" || e.type === "auxclick") {
+        e.preventDefault();
+      }
+    };
+
+    const events = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "auxclick"] as const;
+    events.forEach((evt) => document.addEventListener(evt, shield, true));
+    return () => {
+      events.forEach((evt) => document.removeEventListener(evt, shield, true));
+    };
+  }, [isActive, isDrawMode, isDesignMode, settings.blockInteractions]);
+
   // Cmd+shift+click multi-select: keyup listener for modifier release
   useEffect(() => {
     if (!isActive) return;
@@ -2264,6 +2294,7 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
       // Use composedPath to get actual target inside shadow DOM
       const target = (e.composedPath()[0] || e.target) as HTMLElement;
 
+      if (closestCrossingShadow(target, "[data-agentation-layer]")) return;
       if (closestCrossingShadow(target, "[data-feedback-toolbar]")) return;
       if (closestCrossingShadow(target, "[data-annotation-marker]")) return;
       if (closestCrossingShadow(target, "[data-annotation-popup]")) return;
@@ -2317,8 +2348,8 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
       mouseDownPosRef.current = { x: e.clientX, y: e.clientY };
     };
 
-    document.addEventListener("mousedown", handleMouseDown);
-    return () => document.removeEventListener("mousedown", handleMouseDown);
+    document.addEventListener("mousedown", handleMouseDown, true);
+    return () => document.removeEventListener("mousedown", handleMouseDown, true);
   }, [isActive, pendingAnnotation, isDrawMode, isDesignMode]);
 
   // Multi-select drag - mousemove (fully optimized with direct DOM updates)
@@ -2684,8 +2715,8 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
       }
     };
 
-    document.addEventListener("mouseup", handleMouseUp);
-    return () => document.removeEventListener("mouseup", handleMouseUp);
+    document.addEventListener("mouseup", handleMouseUp, true);
+    return () => document.removeEventListener("mouseup", handleMouseUp, true);
   }, [isActive, isDragging]);
 
   // Fire webhook for annotation events - returns true on success, false on failure
@@ -3409,11 +3440,11 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
     };
 
     document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp);
+    document.addEventListener("mouseup", handleMouseUp, true);
 
     return () => {
       document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
+      document.removeEventListener("mouseup", handleMouseUp, true);
     };
   }, [dragStartPos, isDraggingToolbar, isActive, connectionStatus, toolbarSlotDelta]);
 
