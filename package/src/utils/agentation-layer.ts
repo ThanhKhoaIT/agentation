@@ -5,6 +5,8 @@
  * and makes everything outside it inert. While a modal dialog is open, the layer
  * moves inside that dialog (so it stays interactive) and becomes a manual popover
  * shown after the dialog (so it renders above the dialog and its backdrop).
+ * While only non-modal dialogs are open, the layer stays in body as a manual popover
+ * (above the page's own overlay, whatever its z-index).
  * Without the Popover API, the layer stays in body with the old z-index behavior.
  */
 
@@ -63,25 +65,32 @@ export function createAgentationLayer(): { element: HTMLDivElement; destroy: () 
   // Modal dialogs in the order they opened; the last one is on top
   let modalStack: HTMLDialogElement[] = [];
   let host: HTMLElement = document.body;
+  let raised = false;
 
   const placeLayer = () => {
     modalStack = modalStack.filter((d) => d.isConnected && d.open && isModalDialog(d));
-    document.querySelectorAll("dialog[open]").forEach((d) => {
+    const openDialogs = document.querySelectorAll("dialog[open]");
+    openDialogs.forEach((d) => {
       const dialog = d as HTMLDialogElement;
       if (!modalStack.includes(dialog) && isModalDialog(dialog)) modalStack.push(dialog);
     });
     const target = modalStack[modalStack.length - 1] ?? document.body;
-    if (target === host && element.parentElement === target) return;
+    // Non-modal dialogs (`open` attribute, show()) stay in the page stacking order,
+    // usually with the page's own full-screen overlay: raise the layer from body
+    const shouldRaise = target !== document.body || openDialogs.length > 0;
+    if (target === host && shouldRaise === raised && element.parentElement === target) return;
 
     host = target;
+    raised = shouldRaise;
     // Removing a showing popover from the DOM hides it, so re-show after the move
-    target.appendChild(element);
-    if (target === document.body) {
+    if (element.parentElement !== target) target.appendChild(element);
+    if (!shouldRaise) {
       element.removeAttribute("popover");
       element.style.cssText = INLINE_STYLE;
     } else {
       element.setAttribute("popover", "manual");
       element.style.cssText = POPOVER_STYLE;
+      if (element.matches(":popover-open")) return;
       try {
         element.showPopover();
       } catch (err) {
