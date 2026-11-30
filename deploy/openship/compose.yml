@@ -1,0 +1,18 @@
+# OpenShip deployment of the self-hosted feedback server.
+# Env values live in the OpenShip project, not here.
+services:
+  agentation:
+    build:
+      context: ../../mcp
+    restart: unless-stopped
+    environment:
+      AGENTATION_AGENT_AUTH: ${AGENTATION_AGENT_AUTH}
+      AGENTATION_INGEST_AUTH: ${AGENTATION_INGEST_AUTH}
+      AGENTATION_EVENT_RETENTION_DAYS: ${AGENTATION_EVENT_RETENTION_DAYS:-30}
+    volumes:
+      - agentation_data:/data
+    expose:
+      - "4747"
+
+volumes:
+  agentation_data:
