@@ -4,7 +4,7 @@
 #   docker build -t agentation-server mcp/
 #   docker run -p 127.0.0.1:4747:4747 -v agentation-data:/data --env-file deploy/.env agentation-server
 
-FROM node:20-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 
 # Toolchain for better-sqlite3 when no prebuilt binary matches the platform
@@ -23,7 +23,7 @@ COPY tsconfig.json tsup.config.ts ./
 COPY src ./src
 RUN pnpm build && pnpm prune --prod
 
-FROM node:20-bookworm-slim
+FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
     AGENTATION_DATA_DIR=/data
 WORKDIR /app
