@@ -43,6 +43,9 @@ function isModalDialog(dialog: HTMLDialogElement): boolean {
 export function createAgentationLayer(): { element: HTMLDivElement; destroy: () => void } {
   const element = document.createElement("div");
   element.setAttribute("data-agentation-layer", "");
+  // React Aria modals skip this element when making the rest of the page inert,
+  // and don't treat interactions inside it as "interact outside"
+  element.setAttribute("data-react-aria-top-layer", "");
   element.style.cssText = INLINE_STYLE;
   document.body.appendChild(element);
 
@@ -52,10 +55,22 @@ export function createAgentationLayer(): { element: HTMLDivElement; destroy: () 
   const events = ["mousedown", "click", "pointerdown"] as const;
   events.forEach((evt) => element.addEventListener(evt, stop));
 
+  // Other modal libraries hide everything outside the modal with inert/aria-hidden,
+  // which would make the toolbar unclickable: undo it on the layer
+  const BLOCKING_ATTRIBUTES = ["inert", "aria-hidden"];
+  const unblock = () => {
+    BLOCKING_ATTRIBUTES.forEach((attr) => {
+      if (element.hasAttribute(attr)) element.removeAttribute(attr);
+    });
+  };
+  const blockObserver = new MutationObserver(unblock);
+  blockObserver.observe(element, { attributes: true, attributeFilter: BLOCKING_ATTRIBUTES });
+
   if (!supportsPopover()) {
     return {
       element,
       destroy: () => {
+        blockObserver.disconnect();
         events.forEach((evt) => element.removeEventListener(evt, stop));
         element.remove();
       },
@@ -114,6 +129,7 @@ export function createAgentationLayer(): { element: HTMLDivElement; destroy: () 
     element,
     destroy: () => {
       observer.disconnect();
+      blockObserver.disconnect();
       events.forEach((evt) => element.removeEventListener(evt, stop));
       element.remove();
     },
