@@ -88,6 +88,7 @@ import styles from "./styles.module.scss";
 import { generateOutput } from "../../utils/generate-output";
 import { forceImportantStyles } from "../../utils/force-important-styles";
 import { createAgentationLayer } from "../../utils/agentation-layer";
+import { TopLayerDialog } from "../top-layer-dialog";
 import { AnnotationMarker, ExitingMarker, PendingMarker, SharedMarker } from "./annotation-marker";
 import { SettingsPanel } from "./settings-panel";
 
@@ -438,6 +439,18 @@ export type PageFeedbackToolbarCSSProps = {
   markerPulse?: boolean;
   /** Replace the Agentation logo at the top of settings with your own name */
   brand?: ToolbarBrand;
+  /**
+   * Turn feedback mode on or off from outside (e.g. a browser extension).
+   * Applied each time `id` changes; leave `active` out to toggle.
+   */
+  activeRequest?: { id: number; active?: boolean };
+  /** Called when feedback mode turns on or off, whatever turned it */
+  onActiveChange?: (active: boolean) => void;
+  /**
+   * Keyboard shortcut for feedback mode, shown in settings (e.g. one set by a
+   * browser extension). `keys` empty means not set; `onChange` adds a Change button.
+   */
+  feedbackShortcut?: { keys: string; onChange?: () => void };
 };
 
 /** Alias for PageFeedbackToolbarCSSProps */
@@ -469,6 +482,9 @@ export function PageFeedbackToolbarCSS({
   markerStyle = "solid",
   markerPulse = false,
   brand,
+  activeRequest,
+  onActiveChange,
+  feedbackShortcut,
 }: PageFeedbackToolbarCSSProps = {}) {
   const gradientMarkers = markerStyle === "gradient";
   const [isActive, setIsActive] = useState(false);
@@ -1772,6 +1788,33 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
     }
     setIsActive(false);
   }, [isDesignMode]);
+
+  // Report feedback mode changes (not the initial "off")
+  const onActiveChangeRef = useRef(onActiveChange);
+  onActiveChangeRef.current = onActiveChange;
+  const reportedActive = useRef(false);
+  useEffect(() => {
+    if (reportedActive.current === isActive) return;
+    reportedActive.current = isActive;
+    onActiveChangeRef.current?.(isActive);
+  }, [isActive]);
+
+  // External on/off requests (activeRequest prop), applied once per id
+  const appliedActiveRequestId = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!activeRequest || appliedActiveRequestId.current === activeRequest.id) return;
+    appliedActiveRequestId.current = activeRequest.id;
+    const shouldBeActive = activeRequest.active ?? !isActive;
+    if (shouldBeActive) {
+      if (isToolbarHidden) {
+        saveToolbarHidden(false);
+        setIsToolbarHidden(false);
+      }
+      setIsActive(true);
+    } else if (isActive) {
+      deactivate();
+    }
+  }, [activeRequest, isActive, isToolbarHidden, deactivate]);
 
   // Freeze animations (delegates to freeze-animations utility)
   const freezeAnimations = useCallback(() => {
@@ -4232,6 +4275,7 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
             features={feature}
             gradientSwatches={gradientMarkers}
             brand={brand}
+            feedbackShortcut={feedbackShortcut}
           />
         </div>
       </div>
@@ -4757,43 +4801,45 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
                       gradient={gradientMarkers}
                     />
 
-                    <AnnotationPopupCSS
-                      ref={popupRef}
-                      element={pendingAnnotation.element}
-                      selectedText={pendingAnnotation.selectedText}
-                      computedStyles={feature.elementStyles ? pendingAnnotation.computedStylesObj : undefined}
-                      placeholder={
-                        pendingAnnotation.element === "Area selection"
-                          ? "What should change in this area?"
-                          : pendingAnnotation.isMultiSelect
-                            ? "Feedback for this group of elements..."
-                            : "What should change?"
-                      }
-                      onSubmit={addAnnotation}
-                      onCancel={cancelAnnotation}
-                      isExiting={pendingExiting}
-                      lightMode={!isDarkMode}
-                      accentColor={
-                        pendingAnnotation.isMultiSelect
-                          ? "var(--agentation-color-green)"
-                          : "var(--agentation-color-accent)"
-                      }
-                      style={{
-                        // Popup is 280px wide, centered with translateX(-50%), so 140px each side
-                        // Clamp so popup stays 20px from viewport edges
-                        left: Math.max(
-                          160,
-                          Math.min(
-                            window.innerWidth - 160,
-                            (markerX / 100) * window.innerWidth,
+                    <TopLayerDialog theme={isDarkMode ? "dark" : "light"} accent={settings.annotationColorId}>
+                      <AnnotationPopupCSS
+                        ref={popupRef}
+                        element={pendingAnnotation.element}
+                        selectedText={pendingAnnotation.selectedText}
+                        computedStyles={feature.elementStyles ? pendingAnnotation.computedStylesObj : undefined}
+                        placeholder={
+                          pendingAnnotation.element === "Area selection"
+                            ? "What should change in this area?"
+                            : pendingAnnotation.isMultiSelect
+                              ? "Feedback for this group of elements..."
+                              : "What should change?"
+                        }
+                        onSubmit={addAnnotation}
+                        onCancel={cancelAnnotation}
+                        isExiting={pendingExiting}
+                        lightMode={!isDarkMode}
+                        accentColor={
+                          pendingAnnotation.isMultiSelect
+                            ? "var(--agentation-color-green)"
+                            : "var(--agentation-color-accent)"
+                        }
+                        style={{
+                          // Popup is 280px wide, centered with translateX(-50%), so 140px each side
+                          // Clamp so popup stays 20px from viewport edges
+                          left: Math.max(
+                            160,
+                            Math.min(
+                              window.innerWidth - 160,
+                              (markerX / 100) * window.innerWidth,
+                            ),
                           ),
-                        ),
-                        // Position popup above or below marker to keep marker visible
-                        ...(markerY > window.innerHeight - 290
-                          ? { bottom: window.innerHeight - markerY + 20 }
-                          : { top: markerY + 20 }),
-                      }}
-                    />
+                          // Position popup above or below marker to keep marker visible
+                          ...(markerY > window.innerHeight - 290
+                            ? { bottom: window.innerHeight - markerY + 20 }
+                            : { top: markerY + 20 }),
+                        }}
+                      />
+                    </TopLayerDialog>
                   </>
                 );
               })()}
@@ -4886,49 +4932,51 @@ const [settings, setSettings] = useState<ToolbarSettings>(() => {
                     );
                   })()}
 
-              <AnnotationPopupCSS
-                ref={editPopupRef}
-                element={editingAnnotation.element}
-                selectedText={editingAnnotation.selectedText}
-                computedStyles={
-                  feature.elementStyles
-                    ? parseComputedStylesString(editingAnnotation.computedStyles)
-                    : undefined
-                }
-                placeholder="Edit your feedback..."
-                initialValue={editingAnnotation.comment}
-                submitLabel="Save"
-                onSubmit={updateAnnotation}
-                onCancel={cancelEditAnnotation}
-                onDelete={() => deleteAnnotation(editingAnnotation.id)}
-                isExiting={editExiting}
-                lightMode={!isDarkMode}
-                accentColor={
-                  editingAnnotation.isMultiSelect
-                    ? "var(--agentation-color-green)"
-                    : "var(--agentation-color-accent)"
-                }
-                style={(() => {
-                  const markerY = editingAnnotation.isFixed
-                    ? editingAnnotation.y
-                    : editingAnnotation.y - scrollY;
-                  return {
-                    // Popup is 280px wide, centered with translateX(-50%), so 140px each side
-                    // Clamp so popup stays 20px from viewport edges
-                    left: Math.max(
-                      160,
-                      Math.min(
-                        window.innerWidth - 160,
-                        (editingAnnotation.x / 100) * window.innerWidth,
+              <TopLayerDialog theme={isDarkMode ? "dark" : "light"} accent={settings.annotationColorId}>
+                <AnnotationPopupCSS
+                  ref={editPopupRef}
+                  element={editingAnnotation.element}
+                  selectedText={editingAnnotation.selectedText}
+                  computedStyles={
+                    feature.elementStyles
+                      ? parseComputedStylesString(editingAnnotation.computedStyles)
+                      : undefined
+                  }
+                  placeholder="Edit your feedback..."
+                  initialValue={editingAnnotation.comment}
+                  submitLabel="Save"
+                  onSubmit={updateAnnotation}
+                  onCancel={cancelEditAnnotation}
+                  onDelete={() => deleteAnnotation(editingAnnotation.id)}
+                  isExiting={editExiting}
+                  lightMode={!isDarkMode}
+                  accentColor={
+                    editingAnnotation.isMultiSelect
+                      ? "var(--agentation-color-green)"
+                      : "var(--agentation-color-accent)"
+                  }
+                  style={(() => {
+                    const markerY = editingAnnotation.isFixed
+                      ? editingAnnotation.y
+                      : editingAnnotation.y - scrollY;
+                    return {
+                      // Popup is 280px wide, centered with translateX(-50%), so 140px each side
+                      // Clamp so popup stays 20px from viewport edges
+                      left: Math.max(
+                        160,
+                        Math.min(
+                          window.innerWidth - 160,
+                          (editingAnnotation.x / 100) * window.innerWidth,
+                        ),
                       ),
-                    ),
-                    // Position popup above or below marker to keep marker visible
-                    ...(markerY > window.innerHeight - 290
-                      ? { bottom: window.innerHeight - markerY + 20 }
-                      : { top: markerY + 20 }),
-                  };
-                })()}
-              />
+                      // Position popup above or below marker to keep marker visible
+                      ...(markerY > window.innerHeight - 290
+                        ? { bottom: window.innerHeight - markerY + 20 }
+                        : { top: markerY + 20 }),
+                    };
+                  })()}
+                />
+              </TopLayerDialog>
             </>
           )}
 

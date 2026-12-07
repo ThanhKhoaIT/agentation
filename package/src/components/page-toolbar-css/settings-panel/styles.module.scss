@@ -400,6 +400,57 @@
   }
 }
 
+.shortcutValue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shortcutKeys {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: #fff;
+
+  [data-agentation-theme="light"] & {
+    background: rgba(0, 0, 0, 0.05);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+    color: rgba(0, 0, 0, 0.85);
+  }
+}
+
+.shortcutUnset {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.4);
+
+  [data-agentation-theme="light"] & {
+    color: rgba(0, 0, 0, 0.4);
+  }
+}
+
+.shortcutChange {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: #4c9dff;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  [data-agentation-theme="light"] & {
+    color: #0a7cff;
+  }
+}
+
 .cycleButtonText {
   display: inline-block;
   animation: cycleTextIn 0.2s ease-out;

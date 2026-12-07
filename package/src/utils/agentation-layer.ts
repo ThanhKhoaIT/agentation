@@ -84,7 +84,8 @@ export function createAgentationLayer(): { element: HTMLDivElement; destroy: () 
 
   const placeLayer = () => {
     modalStack = modalStack.filter((d) => d.isConnected && d.open && isModalDialog(d));
-    const openDialogs = document.querySelectorAll("dialog[open]");
+    // Our own popup dialog (TopLayerDialog) is not a page dialog to follow
+    const openDialogs = document.querySelectorAll("dialog[open]:not([data-agentation-top-layer])");
     openDialogs.forEach((d) => {
       const dialog = d as HTMLDialogElement;
       if (!modalStack.includes(dialog) && isModalDialog(dialog)) modalStack.push(dialog);

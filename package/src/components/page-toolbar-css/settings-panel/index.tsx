@@ -37,6 +37,8 @@ export type SettingsPanelProps = {
   gradientSwatches?: boolean;
   /** Custom name (and slogan) instead of the Agentation logo */
   brand?: ToolbarBrand;
+  /** Feedback mode shortcut row; hidden when not given */
+  feedbackShortcut?: { keys: string; onChange?: () => void };
 };
 
 export function SettingsPanel({
@@ -55,6 +57,7 @@ export function SettingsPanel({
   features,
   gradientSwatches,
   brand,
+  feedbackShortcut,
 }: SettingsPanelProps) {
   const automationsLabel = features.webhooks ? "Manage MCP & Webhooks" : "Manage MCP";
   return (
@@ -195,6 +198,37 @@ export function SettingsPanel({
           </div>
 
           <div className={styles.divider}></div>
+
+          {feedbackShortcut && (
+            <>
+              <div className={styles.settingsSection}>
+                <div className={styles.settingsRow}>
+                  <div className={styles.settingsLabel}>
+                    Feedback Mode
+                    <HelpTooltip content="Keyboard shortcut to turn feedback mode on or off" />
+                  </div>
+                  <div className={styles.shortcutValue}>
+                    {feedbackShortcut.keys ? (
+                      <kbd className={styles.shortcutKeys}>{feedbackShortcut.keys}</kbd>
+                    ) : (
+                      <span className={styles.shortcutUnset}>Not set</span>
+                    )}
+                    {feedbackShortcut.onChange && (
+                      <button
+                        type="button"
+                        className={styles.shortcutChange}
+                        onClick={feedbackShortcut.onChange}
+                      >
+                        {feedbackShortcut.keys ? "Change" : "Set"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className={styles.divider}></div>
+            </>
+          )}
 
           {/* Color picker */}
           <div className={styles.settingsSection}>
