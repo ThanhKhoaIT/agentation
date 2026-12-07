@@ -7,7 +7,8 @@
     "build": "tsup",
     "dev": "tsup --watch",
     "zip": "pnpm build && rm -f agentation-extension.zip && cd dist && zip -qr ../agentation-extension.zip . -x '.*'",
-    "pack:crx": "bash scripts/pack-crx.sh"
+    "pack:crx": "bash scripts/pack-crx.sh",
+    "release:github": "bash scripts/release-github.sh"
   },
   "dependencies": {
     "agentation": "workspace:*",

@@ -10,7 +10,9 @@
 #                    ID: keep it secret, back it up, reuse it for every release.
 #                    Created on first run if the file doesn't exist.
 # EXTENSION_UPDATE_URL  Public URL where update.xml will be hosted. The .crx must
-#                    be uploaded next to it.
+#                    be uploaded next to it, unless EXTENSION_CRX_URL is set.
+# EXTENSION_CRX_URL  Optional public URL of the .crx, when it isn't hosted next to
+#                    update.xml (e.g. GitHub Releases). %VERSION% is replaced.
 # CHROME_BIN         Chrome binary (default: macOS Google Chrome).
 #
 # Output (extension/release/): agentation-<version>.crx, update.xml, extension-id.txt
@@ -52,7 +54,11 @@ fi
 mkdir -p "$RELEASE_DIR"
 CRX_NAME="agentation-$VERSION.crx"
 mv "$EXT_DIR/dist.crx" "$RELEASE_DIR/$CRX_NAME"
-CRX_URL="${EXTENSION_UPDATE_URL%/*}/$CRX_NAME"
+if [ -n "${EXTENSION_CRX_URL:-}" ]; then
+  CRX_URL="${EXTENSION_CRX_URL//%VERSION%/$VERSION}"
+else
+  CRX_URL="${EXTENSION_UPDATE_URL%/*}/$CRX_NAME"
+fi
 
 cat > "$RELEASE_DIR/update.xml" <<XML
 <?xml version='1.0' encoding='UTF-8'?>
@@ -66,6 +72,6 @@ echo "$EXTENSION_ID" > "$RELEASE_DIR/extension-id.txt"
 
 echo "Extension ID: $EXTENSION_ID"
 echo "Version:      $VERSION"
-echo "Upload both files next to each other:"
+echo "Upload both files:"
 echo "  $RELEASE_DIR/$CRX_NAME  →  $CRX_URL"
 echo "  $RELEASE_DIR/update.xml →  $EXTENSION_UPDATE_URL"
