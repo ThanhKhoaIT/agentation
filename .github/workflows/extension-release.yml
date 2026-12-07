@@ -1,0 +1,105 @@
+# Signs the Chrome extension and publishes it on GitHub Releases:
+#   extension-v<version>  agentation-<version>.crx
+#   extension-update      update.xml (what installed browsers check)
+# Runs when extension/manifest.json has a version that isn't released yet:
+# bump the version to publish. Needs the EXTENSION_KEY_PEM secret (the
+# private key that fixes the extension ID).
+# Run it by hand with dry_run to only build and sign (artifact, no release).
+
+name: Extension release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "extension/**"
+      - "package/src/**"
+      - ".github/workflows/extension-release.yml"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only build and sign; upload the .crx as an artifact, publish nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extension-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run == true }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version
+        id: version
+        run: |
+          VERSION="$(jq -r .version extension/manifest.json)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$DRY_RUN" != "true" ] && gh release view "extension-v$VERSION" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "extension-v$VERSION is already released. Bump the version in extension/manifest.json to publish." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: steps.version.outputs.publish == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        if: steps.version.outputs.publish == 'true'
+        # Only the extension and the package it bundles (skips the MCP server)
+        run: pnpm install --frozen-lockfile --filter "agentation-extension..."
+
+      - name: Build package
+        if: steps.version.outputs.publish == 'true'
+        run: pnpm build
+
+      - name: Sign and publish
+        if: steps.version.outputs.publish == 'true'
+        env:
+          EXTENSION_KEY_PEM: ${{ secrets.EXTENSION_KEY_PEM }}
+          EXTENSION_GITHUB_REPO: ${{ github.repository }}
+          # Ubuntu runners restrict the user namespaces Chrome's sandbox needs
+          CHROME_ARGS: --no-sandbox
+        run: |
+          if [ -z "$EXTENSION_KEY_PEM" ]; then
+            echo "::error::Set the EXTENSION_KEY_PEM secret (the extension's private key)"
+            exit 1
+          fi
+          export EXTENSION_KEY="$RUNNER_TEMP/extension-key.pem"
+          (umask 077 && printf '%s\n' "$EXTENSION_KEY_PEM" > "$EXTENSION_KEY")
+          trap 'rm -f "$EXTENSION_KEY"' EXIT
+          export CHROME_BIN="$(command -v google-chrome)"
+
+          if [ "$DRY_RUN" = "true" ]; then
+            DOWNLOAD="https://github.com/$EXTENSION_GITHUB_REPO/releases/download"
+            EXTENSION_UPDATE_URL="$DOWNLOAD/extension-update/update.xml" \
+            EXTENSION_CRX_URL="$DOWNLOAD/extension-v%VERSION%/agentation-%VERSION%.crx" \
+              xvfb-run --auto-servernum bash extension/scripts/pack-crx.sh
+          else
+            xvfb-run --auto-servernum bash extension/scripts/release-github.sh
+          fi
+
+      - name: Upload artifact
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-${{ steps.version.outputs.version }}
+          path: |
+            extension/release/agentation-${{ steps.version.outputs.version }}.crx
+            extension/release/update.xml
+            extension/release/extension-id.txt

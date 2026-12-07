@@ -4,7 +4,7 @@
   "version": "1.2.5",
   "description": "Visual feedback for AI coding agents",
   "minimum_chrome_version": "116",
-  "update_url": "https://lixibox-production.s3.ap-southeast-1.amazonaws.com/chrome-extensions/agentation/update.xml",
+  "update_url": "https://github.com/ThanhKhoaIT/agentation/releases/download/extension-update/update.xml",
   "permissions": [
     "storage",
     "activeTab",

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Build a signed .crx and update.xml for self-hosting the extension
 # (Google Workspace "install from custom URL", no Chrome Web Store).
+# Releases normally go through release-github.sh (or the extension-release
+# GitHub workflow), which calls this script with GitHub Releases URLs.
 #
 #   EXTENSION_KEY=~/secrets/agentation-extension.pem \
-#   EXTENSION_UPDATE_URL=https://your-bucket.example.com/agentation/update.xml \
+#   EXTENSION_UPDATE_URL=https://example.com/agentation/update.xml \
 #   pnpm --filter agentation-extension pack:crx
 #
 # EXTENSION_KEY      Private key that signs the extension. It fixes the extension
@@ -14,6 +16,7 @@
 # EXTENSION_CRX_URL  Optional public URL of the .crx, when it isn't hosted next to
 #                    update.xml (e.g. GitHub Releases). %VERSION% is replaced.
 # CHROME_BIN         Chrome binary (default: macOS Google Chrome).
+# CHROME_ARGS        Extra Chrome flags, e.g. "--no-sandbox" on CI runners.
 #
 # Output (extension/release/): agentation-<version>.crx, update.xml, extension-id.txt
 set -euo pipefail
@@ -44,7 +47,8 @@ EXTENSION_ID="$(openssl rsa -in "$EXTENSION_KEY" -pubout -outform DER 2>/dev/nul
 PROFILE_DIR="$(mktemp -d)"
 trap 'rm -rf "$PROFILE_DIR"' EXIT
 rm -f "$EXT_DIR/dist.crx"
-"$CHROME_BIN" --user-data-dir="$PROFILE_DIR" --no-message-box \
+# shellcheck disable=SC2086 # CHROME_ARGS holds several flags
+"$CHROME_BIN" --user-data-dir="$PROFILE_DIR" --no-message-box ${CHROME_ARGS:-} \
   --pack-extension="$EXT_DIR/dist" --pack-extension-key="$EXTENSION_KEY" >/dev/null 2>&1 || true
 if [ ! -f "$EXT_DIR/dist.crx" ]; then
   echo "Chrome did not produce dist.crx — check CHROME_BIN" >&2
