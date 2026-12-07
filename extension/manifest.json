@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Agentation",
-  "version": "1.2.2",
+  "version": "1.2.4",
   "description": "Visual feedback for AI coding agents",
   "minimum_chrome_version": "116",
   "update_url": "https://lixibox-production.s3.ap-southeast-1.amazonaws.com/chrome-extensions/agentation/update.xml",
