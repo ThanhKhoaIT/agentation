@@ -12,7 +12,9 @@ import {
   getBranding,
   getCachedAllowlist,
   getConfig,
+  getSiteSettings,
   isHostAllowed,
+  isSiteEnabled,
   readProfileEmail,
   type Branding,
 } from "./config";
@@ -49,6 +51,7 @@ const FOCUS_ATTEMPTS = 8;
 const FOCUS_RETRY_MS = 400;
 const EXPAND_ANIMATION_MS = 200;
 const COPY_CONFIRM_MS = 1500;
+const ADD_HINT_MS = 4000;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const faviconEl = document.getElementById("favicon") as HTMLDivElement;
@@ -57,6 +60,13 @@ const subtitleEl = document.getElementById("page-title") as HTMLDivElement;
 const refreshButton = document.getElementById("refresh") as HTMLButtonElement;
 const controlsEl = document.getElementById("controls") as HTMLDivElement;
 const copyButton = document.getElementById("copy") as HTMLButtonElement;
+const addFeedbackArea = document.getElementById("add-feedback-area") as HTMLDivElement;
+const addFeedbackButton = document.getElementById("add-feedback") as HTMLButtonElement;
+const addFeedbackShortcut = document.getElementById("add-feedback-shortcut") as HTMLElement;
+const addFeedbackHint = document.getElementById("add-feedback-hint") as HTMLParagraphElement;
+const addFeedbackIcon = document.getElementById("add-feedback-icon") as unknown as SVGUseElement;
+const addFeedbackTitle = document.getElementById("add-feedback-title") as HTMLSpanElement;
+const addFeedbackSub = document.getElementById("add-feedback-sub") as HTMLSpanElement;
 const filterAll = document.getElementById("filter-all") as HTMLButtonElement;
 const filterMine = document.getElementById("filter-mine") as HTMLButtonElement;
 const listEl = document.getElementById("list") as HTMLElement;
@@ -84,6 +94,10 @@ let streamConnected = false;
 let streamRetryMs = STREAM_RETRY_MIN_MS;
 let streamRetryTimer: ReturnType<typeof setTimeout> | undefined;
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+let addHintTimer: ReturnType<typeof setTimeout> | undefined;
+// Feedback mode on the current tab's page, as last reported by the page
+let feedbackModeOn = false;
+let feedbackShortcut = "";
 
 // -----------------------------------------------------------------------------
 // DOM helpers
@@ -601,9 +615,16 @@ async function load(): Promise<void> {
     stopStream();
   }
 
-  const allowlist = await getCachedAllowlist();
+  const [allowlist, sites] = await Promise.all([getCachedAllowlist(), getSiteSettings()]);
   currentProject = findAllowedDomain(allowlist, currentHost)?.project;
   renderHeader(currentProject);
+  const canAddFeedback = !!currentHost && isSiteEnabled(allowlist, sites, currentHost);
+  addFeedbackArea.classList.toggle("hidden", !canAddFeedback);
+  if (canAddFeedback) {
+    syncFeedbackMode();
+  } else {
+    setFeedbackModeOn(false);
+  }
 
   if (!currentHost) {
     feedbacks = [];
@@ -685,8 +706,93 @@ async function initBranding(): Promise<void> {
 }
 
 // -----------------------------------------------------------------------------
+// Add feedback: switch the page's toolbar to feedback mode
+// -----------------------------------------------------------------------------
+
+function showAddHint(text: string, error = false): void {
+  if (addHintTimer) clearTimeout(addHintTimer);
+  addFeedbackHint.textContent = text;
+  addFeedbackHint.classList.toggle("error", error);
+  addFeedbackHint.classList.remove("hidden");
+  addHintTimer = setTimeout(() => addFeedbackHint.classList.add("hidden"), ADD_HINT_MS);
+}
+
+function renderFeedbackButton(): void {
+  addFeedbackButton.classList.toggle("active", feedbackModeOn);
+  addFeedbackButton.setAttribute("aria-pressed", String(feedbackModeOn));
+  addFeedbackIcon.setAttribute("href", feedbackModeOn ? "#i-stop" : "#i-plus");
+  addFeedbackTitle.textContent = feedbackModeOn ? "Stop adding feedback" : "Add feedback";
+  if (feedbackModeOn) {
+    addFeedbackSub.replaceChildren(el("span", "live-dot"), document.createTextNode("On — click the page to comment"));
+  } else {
+    addFeedbackSub.textContent = "Click anything on the page to comment";
+  }
+  addFeedbackShortcut.textContent = feedbackShortcut;
+  addFeedbackShortcut.classList.toggle("hidden", !feedbackShortcut);
+  const action = feedbackModeOn ? "Turn off feedback mode" : "Turn on feedback mode";
+  addFeedbackButton.title = feedbackShortcut ? `${action} (${feedbackShortcut})` : action;
+}
+
+function setFeedbackModeOn(on: boolean): void {
+  if (feedbackModeOn === on) return;
+  feedbackModeOn = on;
+  renderFeedbackButton();
+}
+
+/** Ask the current tab's toolbar whether feedback mode is on */
+function syncFeedbackMode(): void {
+  const tabId = currentTab?.id;
+  if (tabId === undefined) return;
+  chrome.tabs
+    .sendMessage(tabId, { type: "agentation:get-feedback-mode" })
+    .then((response: { ok?: boolean; active?: boolean } | undefined) => {
+      if (tabId === currentTab?.id) setFeedbackModeOn(!!response?.active);
+    })
+    .catch(() => {
+      // Toolbar not loaded on this page (yet): treat as off
+      if (tabId === currentTab?.id) setFeedbackModeOn(false);
+    });
+}
+
+async function toggleFeedbackMode(): Promise<void> {
+  const tabId = currentTab?.id;
+  if (tabId === undefined) return;
+  const turnOn = !feedbackModeOn;
+  addFeedbackButton.disabled = true;
+  try {
+    const response = (await chrome.tabs.sendMessage(tabId, { type: "agentation:feedback-mode", active: turnOn })) as
+      | { ok?: boolean }
+      | undefined;
+    if (!response?.ok) throw new Error("The toolbar did not answer");
+    addFeedbackHint.classList.add("hidden");
+    // The page confirms with agentation:feedback-mode-changed; show it right away
+    setFeedbackModeOn(turnOn);
+  } catch (err) {
+    // Toolbar not loaded: page opened before the extension was installed or updated
+    console.warn("[Agentation] Could not switch feedback mode:", err);
+    showAddHint("Reload the page, then try again.", true);
+  } finally {
+    addFeedbackButton.disabled = false;
+  }
+}
+
+/** Show the keyboard shortcut the user actually has (it can be changed in Chrome) */
+async function readShortcut(): Promise<void> {
+  const commands = await chrome.commands.getAll();
+  feedbackShortcut = commands.find((c) => c.name === "toggle-feedback-mode")?.shortcut ?? "";
+  renderFeedbackButton();
+}
+
+// -----------------------------------------------------------------------------
 // Events
 // -----------------------------------------------------------------------------
+
+addFeedbackButton.addEventListener("click", () => {
+  toggleFeedbackMode().catch((err) => console.error("[Agentation] Feedback mode switch failed:", err));
+});
+window.addEventListener("focus", () => {
+  readShortcut().catch((err) => console.warn("[Agentation] Could not read the keyboard shortcut:", err));
+});
 
 filterAll.addEventListener("click", () => {
   onlyMine = false;
@@ -717,11 +823,14 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && KEYS.allowlist in changes) reload();
+  if (area === "local" && (KEYS.allowlist in changes || KEYS.sites in changes)) reload();
 });
 // Instant update for the user's own changes on the current tab
-chrome.runtime.onMessage.addListener((message) => {
+chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type === "agentation:feedbacks-changed" && message.host === currentHost) scheduleReload();
+  if (message?.type === "agentation:feedback-mode-changed" && sender.tab?.id === currentTab?.id) {
+    setFeedbackModeOn(!!message.active);
+  }
 });
 
 setInterval(() => {
@@ -753,6 +862,8 @@ chrome.windows
     if (win.id !== undefined) registerPanel(win.id);
   })
   .catch((err) => console.error("[Agentation] Could not register the side panel:", err));
+
+readShortcut().catch((err) => console.warn("[Agentation] Could not read the keyboard shortcut:", err));
 
 Promise.all([
   initBranding().catch((err) => console.error("[Agentation] Branding failed:", err)),

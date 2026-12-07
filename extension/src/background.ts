@@ -168,6 +168,51 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     .catch((err) => console.error(`[Agentation] Could not open side panel for tab ${tabId}:`, err));
 });
 
+// Keyboard shortcut (chrome://extensions/shortcuts): works even while the side panel has focus
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command !== "toggle-feedback-mode") return;
+  const sendToggle = (tabId: number) =>
+    chrome.tabs.sendMessage(tabId, { type: "agentation:feedback-mode" }).catch((err) => {
+      // No toolbar on this page (site not enabled, or opened before the extension loaded)
+      console.debug(`[Agentation] Feedback mode shortcut ignored on tab ${tabId}:`, err);
+    });
+
+  if (tab?.id !== undefined) {
+    sendToggle(tab.id);
+    return;
+  }
+  chrome.tabs
+    .query({ active: true, lastFocusedWindow: true })
+    .then(([active]) => {
+      if (active?.id !== undefined) sendToggle(active.id);
+    })
+    .catch((err) => console.error("[Agentation] Could not find the active tab for the shortcut:", err));
+});
+
+// Toolbar settings show the shortcut; content scripts can't read chrome.commands
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type !== "agentation:get-shortcut") return;
+  chrome.commands
+    .getAll()
+    .then((commands) => {
+      const shortcut = commands.find((c) => c.name === "toggle-feedback-mode")?.shortcut ?? "";
+      sendResponse({ shortcut });
+    })
+    .catch((err) => {
+      console.error("[Agentation] Could not read the keyboard shortcut:", err);
+      sendResponse({ shortcut: "" });
+    });
+  return true; // respond asynchronously
+});
+
+// chrome:// pages can only be opened from the extension, not from the page
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type !== "agentation:open-shortcuts") return;
+  chrome.tabs
+    .create({ url: "chrome://extensions/shortcuts" })
+    .catch((err) => console.error("[Agentation] Could not open the shortcuts page:", err));
+});
+
 // loader.ts (our own content script) asks for the toolbar once the site is enabled
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type !== "agentation:inject-toolbar") return;

@@ -3,7 +3,7 @@
  * loader.ts asks the background worker to inject it only on enabled sites.
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Agentation,
@@ -148,6 +148,103 @@ function useSharedAnnotations(endpoint: string | undefined, enabled: boolean): A
   return shared;
 }
 
+type FeedbackModeMessage =
+  | { type: "agentation:feedback-mode"; active?: boolean }
+  | { type: "agentation:get-feedback-mode" };
+type ActiveRequest = { id: number; active?: boolean };
+
+// Module-level so ids stay unique if the listener is set up again
+let feedbackModeRequestId = 0;
+let feedbackModeActive = false;
+
+/**
+ * Feedback mode, driven from outside the page and reported back:
+ * - on/off requests from the side panel button and the keyboard shortcut
+ *   (via the background worker); `active` left out means toggle
+ * - state questions from the side panel, and change notices sent to it
+ * Only listens while the toolbar is shown, so senders get no reply otherwise.
+ */
+function useFeedbackMode(enabled: boolean): {
+  activeRequest: ActiveRequest | undefined;
+  onActiveChange: (active: boolean) => void;
+} {
+  const [activeRequest, setActiveRequest] = useState<ActiveRequest | undefined>();
+
+  useEffect(() => {
+    if (!enabled) return;
+    const listener = (
+      message: FeedbackModeMessage,
+      _sender: chrome.runtime.MessageSender,
+      sendResponse: (response: { ok: boolean; active?: boolean }) => void
+    ) => {
+      if (message?.type === "agentation:get-feedback-mode") {
+        sendResponse({ ok: true, active: feedbackModeActive });
+        return;
+      }
+      if (message?.type !== "agentation:feedback-mode") return;
+      feedbackModeRequestId += 1;
+      setActiveRequest({ id: feedbackModeRequestId, active: message.active });
+      sendResponse({ ok: true });
+    };
+    chrome.runtime.onMessage.addListener(listener);
+    return () => {
+      feedbackModeActive = false;
+      if (isExtensionContextValid()) chrome.runtime.onMessage.removeListener(listener);
+    };
+  }, [enabled]);
+
+  const onActiveChange = useCallback((active: boolean) => {
+    feedbackModeActive = active;
+    if (!isExtensionContextValid()) return;
+    chrome.runtime.sendMessage({ type: "agentation:feedback-mode-changed", active }).catch(() => {
+      // Expected when the side panel is closed (no receiver)
+    });
+  }, []);
+
+  return { activeRequest, onActiveChange };
+}
+
+function openShortcutSettings(): void {
+  if (!isExtensionContextValid()) {
+    console.info("[Agentation] The extension was updated. Reload this page to change the shortcut.");
+    return;
+  }
+  chrome.runtime
+    .sendMessage({ type: "agentation:open-shortcuts" })
+    .catch((err) => console.error("[Agentation] Could not open the shortcuts page:", err));
+}
+
+/**
+ * The feedback mode shortcut, shown in toolbar settings. Read again whenever
+ * the page regains focus, since it may have just been changed in Chrome.
+ */
+function useFeedbackShortcut(enabled: boolean): { keys: string; onChange: () => void } | undefined {
+  const [keys, setKeys] = useState<string | undefined>();
+
+  useEffect(() => {
+    if (!enabled) return;
+    const read = () => {
+      if (!isExtensionContextValid()) return;
+      chrome.runtime
+        .sendMessage({ type: "agentation:get-shortcut" })
+        .then((response: { shortcut?: string } | undefined) => setKeys(response?.shortcut ?? ""))
+        .catch((err) => console.debug("[Agentation] Could not read the keyboard shortcut:", err));
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") read();
+    };
+    read();
+    window.addEventListener("focus", read);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", read);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [enabled]);
+
+  return useMemo(() => (keys === undefined ? undefined : { keys, onChange: openShortcutSettings }), [keys]);
+}
+
 function App() {
   const [endpoint, setEndpoint] = useState<string | undefined>();
   const [isEnabled, setIsEnabled] = useState(false);
@@ -192,6 +289,8 @@ function App() {
   }, []);
 
   const sharedAnnotations = useSharedAnnotations(endpoint, isLoaded && isEnabled);
+  const { activeRequest, onActiveChange } = useFeedbackMode(isLoaded && isEnabled);
+  const feedbackShortcut = useFeedbackShortcut(isLoaded && isEnabled);
 
   if (!isLoaded || !isEnabled) return null;
 
@@ -205,6 +304,9 @@ function App() {
         markerStyle="gradient"
         markerPulse
         brand={brand}
+        activeRequest={activeRequest}
+        onActiveChange={onActiveChange}
+        feedbackShortcut={feedbackShortcut}
       />
     </React.StrictMode>
   );
